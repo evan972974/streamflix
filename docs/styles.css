@@ -1155,3 +1155,19 @@ body {
   font-size: 0.82rem;
   color: var(--text-muted);
 }
+
+.iphone-fallback-bar {
+  margin-bottom: 18px;
+}
+
+.iphone-open-btn {
+  width: 100%;
+  justify-content: center;
+  text-decoration: none;
+  background: var(--accent);
+  color: #fff;
+}
+
+.iphone-open-btn:hover {
+  background: var(--accent-hover);
+}

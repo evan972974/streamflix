@@ -337,10 +337,13 @@ async function openPlayer(movieId) {
       setTimeout(() => loading.classList.add("hidden"), 2500);
       extLink.href = m.iframe_url;
       extLink.classList.remove("hidden");
+      $("#player-iphone-btn").href = m.iframe_url;
+      $("#player-iphone-btn").classList.remove("hidden");
     } else {
       loading.classList.add("hidden");
       unavailable.classList.remove("hidden");
       extLink.classList.add("hidden");
+      $("#player-iphone-btn").classList.add("hidden");
     }
 
     const simGrid = $("#similar-grid");
