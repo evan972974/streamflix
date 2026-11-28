@@ -1,6 +1,8 @@
+const ACCESS_CODE = "Selpb972!";
+
 const state = {
   tab: "home",
-  staticMode: false,
+  staticMode: location.hostname.endsWith("github.io") || location.protocol === "file:",
   allMovies: [],
   movies: [],
   trending: [],
@@ -162,7 +164,7 @@ function createMovieCard(m) {
   const card = document.createElement("div");
   card.className = "movie-card";
   card.innerHTML = `
-    <img src="${m.poster_url || ""}" alt="${m.title}" loading="lazy" />
+    <img src="${m.poster_url || ""}" alt="${m.title}" loading="lazy" decoding="async" />
     <button class="card-fav-btn ${isFav(m.id) ? "active" : ""}" title="Ajouter à Ma Liste">
       ${isFav(m.id) ? "✓" : "+"}
     </button>
@@ -274,7 +276,7 @@ function renderCurrentView() {
     return;
   }
 
-  const trendRow = renderRow("Tendances actuelles", state.trending.slice(0, 18));
+  const trendRow = renderRow("Tendances actuelles", state.trending.slice(0, 12));
   if (trendRow) rows.appendChild(trendRow);
 
   const byCat = {};
@@ -287,7 +289,7 @@ function renderCurrentView() {
   Object.entries(byCat)
     .sort((a, b) => b[1].length - a[1].length)
     .forEach(([cat, items]) => {
-      const r = renderRow(cat, items.slice(0, 20));
+      const r = renderRow(cat, items.slice(0, 12));
       if (r) rows.appendChild(r);
     });
 }
@@ -675,7 +677,38 @@ function bindEvents() {
   });
 }
 
+function setupLockScreen() {
+  const lockScreen = $("#lock-screen");
+  const lockForm = $("#lock-form");
+  const lockInput = $("#lock-code-input");
+  const lockError = $("#lock-error");
+  const eyeBtn = $("#lock-eye-btn");
+
+  if (localStorage.getItem("streamflix_unlocked") === ACCESS_CODE) {
+    lockScreen.classList.add("hidden");
+    return;
+  }
+
+  eyeBtn.addEventListener("click", () => {
+    lockInput.type = lockInput.type === "password" ? "text" : "password";
+  });
+
+  lockForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (lockInput.value.trim() === ACCESS_CODE) {
+      localStorage.setItem("streamflix_unlocked", ACCESS_CODE);
+      lockError.classList.add("hidden");
+      lockScreen.classList.add("hidden");
+    } else {
+      lockError.classList.remove("hidden");
+      lockInput.focus();
+      lockInput.select();
+    }
+  });
+}
+
 async function init() {
+  setupLockScreen();
   bindEvents();
   await loadCatalog();
   await Promise.all([loadNotifications(), loadSettingsAndStatus()]);

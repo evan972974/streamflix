@@ -13,10 +13,26 @@
   <link rel="apple-touch-icon" href="./icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
+  <!-- Access Code Lock Screen -->
+  <div class="lock-screen" id="lock-screen">
+    <div class="lock-card">
+      <div class="logo lock-logo">STREAM<span>FLIX</span></div>
+      <h2>Accès privé</h2>
+      <p>Entrez le code d'accès pour continuer</p>
+      <form id="lock-form" class="lock-form">
+        <div class="lock-input-wrap">
+          <input type="password" id="lock-code-input" placeholder="Code d'accès" autocomplete="off" required />
+          <button type="button" class="lock-eye-btn" id="lock-eye-btn" title="Afficher/Masquer">👁</button>
+        </div>
+        <div class="lock-error hidden" id="lock-error">Code incorrect. Réessayez.</div>
+        <button type="submit" class="btn-play lock-submit">Déverrouiller</button>
+      </form>
+    </div>
+  </div>
   <!-- Navbar -->
   <header class="navbar" id="navbar">
     <div class="navbar-left">
