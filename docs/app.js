@@ -326,6 +326,9 @@ async function openPlayer(movieId) {
     $("#player-title").textContent = m.title;
     $("#player-meta").textContent = [m.year, m.category].filter(Boolean).join(" • ");
     $("#player-synopsis").textContent = m.synopsis || "Aucun synopsis disponible.";
+    $("#player-poster").src = m.poster_url || "";
+    $("#player-poster").alt = m.title;
+    $("#player-backdrop-img").style.backgroundImage = `url('${m.backdrop_url || m.poster_url || ""}')`;
     $("#player-fav-btn").textContent = isFav(m.id) ? "✓ Dans Ma Liste" : "+ Ma Liste";
 
     if (m.iframe_url) {
