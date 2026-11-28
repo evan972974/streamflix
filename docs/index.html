@@ -80,6 +80,7 @@
         </div>
       </div>
 
+      <button class="icon-btn" id="lock-app-btn" title="Verrouiller l'application">🔒</button>
       <button class="icon-btn" id="settings-btn" title="Paramètres & Lien source">
         <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="12" cy="12" r="3"></circle>
@@ -132,9 +133,20 @@
     <!-- Category Filter Bar (visible on Movies tab) -->
     <section class="filter-bar hidden" id="filter-bar">
       <h2>Films</h2>
-      <select id="category-select">
-        <option value="">Tous les genres</option>
-      </select>
+      <div class="filter-controls">
+        <select id="category-select">
+          <option value="">Tous les genres</option>
+        </select>
+        <select id="year-select">
+          <option value="">Toutes les années</option>
+        </select>
+        <select id="sort-select">
+          <option value="recent">Plus récents</option>
+          <option value="trending">Tendances d'abord</option>
+          <option value="az">Titre A → Z</option>
+          <option value="za">Titre Z → A</option>
+        </select>
+      </div>
     </section>
 
     <!-- Rows / Grid Container -->
@@ -172,6 +184,7 @@
         <span class="player-meta-badge" id="player-meta"></span>
       </div>
       <div class="player-controls">
+        <button class="btn-small" id="player-share-btn">🔗 Copier le lien</button>
         <button class="btn-small" id="player-surprise-btn">🎲 Autre film</button>
         <button class="btn-small" id="player-fav-btn">+ Ma Liste</button>
         <button class="btn-small" id="player-fullscreen-btn">Plein écran</button>

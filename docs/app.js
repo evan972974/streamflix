@@ -6,14 +6,19 @@ const state = {
   allMovies: [],
   movies: [],
   trending: [],
+  newToday: [],
   categories: [],
+  years: [],
   statusData: null,
   favorites: JSON.parse(localStorage.getItem("streamflix_favs") || "[]"),
+  history: JSON.parse(localStorage.getItem("streamflix_history") || "[]"),
   readNotifs: JSON.parse(localStorage.getItem("streamflix_read_notifs") || "[]"),
   currentHero: null,
   currentPlayerMovie: null,
   searchQuery: "",
   selectedCategory: "",
+  selectedYear: "",
+  sortBy: "recent",
   lastUnreadCount: 0,
 };
 
@@ -81,6 +86,18 @@ function filterLocalMovies() {
   if (state.selectedCategory && state.tab === "movies") {
     list = list.filter((m) => m.category === state.selectedCategory);
   }
+  if (state.selectedYear && state.tab === "movies") {
+    list = list.filter((m) => String(m.year) === String(state.selectedYear));
+  }
+  if (state.tab === "movies") {
+    if (state.sortBy === "az") {
+      list.sort((a, b) => (a.title || "").localeCompare(b.title || "", "fr"));
+    } else if (state.sortBy === "za") {
+      list.sort((a, b) => (b.title || "").localeCompare(a.title || "", "fr"));
+    } else if (state.sortBy === "trending") {
+      list.sort((a, b) => (b.is_trending || 0) - (a.is_trending || 0));
+    }
+  }
   state.movies = list;
   state.trending = list.filter((m) => m.is_trending);
 }
@@ -99,6 +116,7 @@ async function loadCatalog() {
         state.allMovies = state.movies;
       }
       state.trending = data.trending || [];
+      state.newToday = data.new_today || [];
       state.categories = data.categories || [];
     } catch {
       state.staticMode = true;
@@ -109,8 +127,11 @@ async function loadCatalog() {
     if (!state.allMovies.length) {
       const data = await apiJson("./data/catalog.json");
       state.allMovies = data.movies || [];
+      state.newToday = data.new_today || [];
       state.categories = data.categories || [];
     }
+    filterLocalMovies();
+  } else if (state.tab === "movies") {
     filterLocalMovies();
   }
 
@@ -124,6 +145,18 @@ async function loadCatalog() {
     select.appendChild(opt);
   });
   select.value = currentVal;
+
+  const years = [...new Set((state.allMovies.length ? state.allMovies : state.movies).map((m) => m.year).filter(Boolean))].sort((a, b) => b.localeCompare(a));
+  const yearSelect = $("#year-select");
+  const currentYear = yearSelect.value;
+  yearSelect.innerHTML = `<option value="">Toutes les années</option>`;
+  years.forEach((y) => {
+    const opt = document.createElement("option");
+    opt.value = y;
+    opt.textContent = y;
+    yearSelect.appendChild(opt);
+  });
+  yearSelect.value = currentYear;
 
   updateHero();
   renderCurrentView();
@@ -236,9 +269,43 @@ function renderCurrentView() {
     rows.classList.add("with-top-pad");
     const source = state.allMovies.length ? state.allMovies : state.movies;
     const favMovies = source.filter((m) => isFav(m.id));
-    const heading = document.createElement("h2");
-    heading.textContent = `Ma Liste (${favMovies.length})`;
-    rows.appendChild(heading);
+    const headerBar = document.createElement("div");
+    headerBar.className = "mylist-header-bar";
+    headerBar.innerHTML = `
+      <h2>Ma Liste (${favMovies.length})</h2>
+      <div class="mylist-actions">
+        <button class="btn-small" id="export-favs-btn">Exporter</button>
+        <button class="btn-small" id="import-favs-btn">Importer</button>
+      </div>
+    `;
+    rows.appendChild(headerBar);
+
+    headerBar.querySelector("#export-favs-btn").addEventListener("click", async () => {
+      const code = btoa(JSON.stringify(state.favorites));
+      try {
+        await navigator.clipboard.writeText(code);
+        showToast("Code de Ma Liste copié !");
+      } catch {
+        prompt("Copiez ce code :", code);
+      }
+    });
+
+    headerBar.querySelector("#import-favs-btn").addEventListener("click", () => {
+      const code = prompt("Collez le code exporté depuis votre autre appareil :");
+      if (!code) return;
+      try {
+        const parsed = JSON.parse(atob(code.trim()));
+        if (Array.isArray(parsed)) {
+          state.favorites = [...new Set([...state.favorites, ...parsed.map(String)])];
+          localStorage.setItem("streamflix_favs", JSON.stringify(state.favorites));
+          renderCurrentView();
+          showToast("Ma Liste importée !");
+        }
+      } catch {
+        showToast("Code invalide.");
+      }
+    });
+
     if (!favMovies.length) {
       const empty = document.createElement("p");
       empty.style.color = "#b3b3b3";
@@ -274,6 +341,41 @@ function renderCurrentView() {
     empty.textContent = "Synchronisation du catalogue en cours... Actualisez dans quelques secondes.";
     rows.appendChild(empty);
     return;
+  }
+
+  const allPool = state.allMovies.length ? state.allMovies : state.movies;
+  if (state.history.length) {
+    const historyMovies = state.history
+      .map((id) => allPool.find((m) => String(m.id) === String(id)))
+      .filter(Boolean);
+    if (historyMovies.length) {
+      const histRow = renderRow("Reprendre la lecture", historyMovies.slice(0, 12));
+      if (histRow) {
+        const titleEl = histRow.querySelector(".row-title");
+        const wrap = document.createElement("div");
+        wrap.className = "row-header-flex";
+        titleEl.replaceWith(wrap);
+        wrap.appendChild(titleEl);
+        const clearBtn = document.createElement("button");
+        clearBtn.className = "text-btn";
+        clearBtn.textContent = "Effacer";
+        clearBtn.addEventListener("click", () => {
+          state.history = [];
+          localStorage.setItem("streamflix_history", "[]");
+          renderCurrentView();
+        });
+        wrap.appendChild(clearBtn);
+        rows.appendChild(histRow);
+      }
+    }
+  }
+
+  if (state.newToday && state.newToday.length) {
+    const newMovies = state.newToday
+      .map((id) => allPool.find((m) => String(m.id) === String(id)))
+      .filter(Boolean);
+    const newRow = renderRow("Nouveautés du jour", newMovies.slice(0, 12));
+    if (newRow) rows.appendChild(newRow);
   }
 
   const trendRow = renderRow("Tendances actuelles", state.trending.slice(0, 12));
@@ -323,6 +425,10 @@ async function openPlayer(movieId) {
     }
 
     state.currentPlayerMovie = m;
+    state.history = [String(m.id), ...state.history.filter((x) => x !== String(m.id))].slice(0, 15);
+    localStorage.setItem("streamflix_history", JSON.stringify(state.history));
+    if (state.tab === "home") renderCurrentView();
+
     $("#player-title").textContent = m.title;
     $("#player-meta").textContent = [m.year, m.category].filter(Boolean).join(" • ");
     $("#player-synopsis").textContent = m.synopsis || "Aucun synopsis disponible.";
@@ -546,6 +652,23 @@ function bindEvents() {
     loadCatalog();
   });
 
+  $("#year-select").addEventListener("change", (e) => {
+    state.selectedYear = e.target.value;
+    loadCatalog();
+  });
+
+  $("#sort-select").addEventListener("change", (e) => {
+    state.sortBy = e.target.value;
+    loadCatalog();
+  });
+
+  $("#lock-app-btn").addEventListener("click", () => {
+    localStorage.removeItem("streamflix_unlocked");
+    $("#lock-code-input").value = "";
+    $("#lock-error").classList.add("hidden");
+    $("#lock-screen").classList.remove("hidden");
+  });
+
   $("#hero-play-btn").addEventListener("click", () => {
     if (state.currentHero) openPlayer(state.currentHero.id);
   });
@@ -555,6 +678,16 @@ function bindEvents() {
   });
 
   $("#player-close-btn").addEventListener("click", closePlayer);
+  $("#player-share-btn").addEventListener("click", async () => {
+    if (!state.currentPlayerMovie) return;
+    const shareUrl = `${location.origin}${location.pathname}?film=${state.currentPlayerMovie.id}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showToast("Lien du film copié !");
+    } catch {
+      prompt("Copiez ce lien :", shareUrl);
+    }
+  });
   $("#player-fav-btn").addEventListener("click", () => {
     if (state.currentPlayerMovie) toggleFav(state.currentPlayerMovie.id);
   });
@@ -718,6 +851,11 @@ async function init() {
   bindEvents();
   await loadCatalog();
   await Promise.all([loadNotifications(), loadSettingsAndStatus()]);
+
+  const filmParam = new URLSearchParams(location.search).get("film");
+  if (filmParam) {
+    openPlayer(filmParam);
+  }
 
   if (!state.staticMode) {
     setInterval(async () => {

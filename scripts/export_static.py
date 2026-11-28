@@ -33,9 +33,16 @@ async def main() -> None:
     if webhook_env:
         db.update_settings({"webhook_url": webhook_env})
 
-    # Load previous status from docs/data/status.json if present (for stateless CI runs)
+    catalog_file = DOCS_DATA / "catalog.json"
+    prev_ids = set()
+    if catalog_file.exists():
+        try:
+            prev_cat = json.loads(catalog_file.read_text(encoding="utf-8"))
+            prev_ids = {str(m["id"]) for m in prev_cat.get("movies", [])}
+        except Exception:
+            pass
+
     status_file = DOCS_DATA / "status.json"
-    prev_token = ""
     if status_file.exists():
         try:
             prev_data = json.loads(status_file.read_text(encoding="utf-8"))
@@ -45,10 +52,10 @@ async def main() -> None:
         except Exception:
             pass
 
-    max_details = 150
+    max_details = 300
     if CONFIG_PATH.exists():
         try:
-            max_details = int(json.loads(CONFIG_PATH.read_text(encoding="utf-8")).get("max_details", 150))
+            max_details = int(json.loads(CONFIG_PATH.read_text(encoding="utf-8")).get("max_details", 300))
         except Exception:
             pass
 
@@ -59,10 +66,26 @@ async def main() -> None:
     movies = db.get_movies("movie")
     categories = sorted({m["category"] for m in movies if m.get("category")})
     trending = [m for m in movies if m.get("is_trending")][:20]
+
+    new_movies = [m for m in movies if prev_ids and str(m["id"]) not in prev_ids]
+    new_today_ids = [str(m["id"]) for m in new_movies]
+
+    if new_movies:
+        sample_titles = ", ".join(m["title"] for m in new_movies[:5])
+        more = f" (+{len(new_movies) - 5} autres)" if len(new_movies) > 5 else ""
+        msg = f"{len(new_movies)} nouveau(x) film(s) ajouté(s) : {sample_titles}{more}"
+        db.add_notification("sync_done", "Nouveautés du jour", msg)
+        await scraper.send_webhook(
+            settings.get("webhook_url", ""),
+            "StreamFlix - Nouveautés du jour",
+            msg,
+        )
+
     notifications = db.get_notifications(limit=25)
 
     catalog_payload = {
         "total": len(movies),
+        "new_today": new_today_ids,
         "trending": trending,
         "categories": categories,
         "movies": movies,
@@ -77,13 +100,13 @@ async def main() -> None:
         "notifications": notifications,
     }
 
-    (DOCS_DATA / "catalog.json").write_text(
+    catalog_file.write_text(
         json.dumps(catalog_payload, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     status_file.write_text(
         json.dumps(status_payload, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    print(f"Exported {len(movies)} movies to {DOCS_DATA}")
+    print(f"Exported {len(movies)} movies ({len(new_today_ids)} new) to {DOCS_DATA}")
 
 
 if __name__ == "__main__":

@@ -1171,3 +1171,34 @@ body {
 .iphone-open-btn:hover {
   background: var(--accent-hover);
 }
+
+.filter-controls {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mylist-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.mylist-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.row-header-flex {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.row-header-flex .row-title {
+  margin-bottom: 0;
+}
