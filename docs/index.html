@@ -40,6 +40,7 @@
       <nav class="nav-links">
         <button class="nav-link active" data-tab="home">Accueil</button>
         <button class="nav-link" data-tab="movies">Films</button>
+        <button class="nav-link" data-tab="animes">Animes & Mangas</button>
         <button class="nav-link" data-tab="series">Séries <span class="badge-soon">Bientôt</span></button>
         <button class="nav-link" data-tab="mylist">Ma Liste</button>
       </nav>
@@ -94,8 +95,8 @@
   <nav class="mobile-nav">
     <button class="mobile-nav-btn active" data-tab="home">🏠<span>Accueil</span></button>
     <button class="mobile-nav-btn" data-tab="movies">🎬<span>Films</span></button>
+    <button class="mobile-nav-btn" data-tab="animes">⛩️<span>Animes</span></button>
     <button class="mobile-nav-btn" id="mobile-surprise-btn">🎲<span>Hasard</span></button>
-    <button class="mobile-nav-btn" data-tab="series">📺<span>Séries</span></button>
     <button class="mobile-nav-btn" data-tab="mylist">❤️<span>Ma Liste</span></button>
   </nav>
 
@@ -152,6 +153,24 @@
     <!-- Rows / Grid Container -->
     <section class="rows-container" id="rows-container"></section>
 
+    <!-- Animes & Mangas Section -->
+    <section class="animes-section hidden" id="animes-section">
+      <div class="animes-header">
+        <div>
+          <h2>Animes & Mangas <span class="badge-soon" id="animes-count-badge">0</span></h2>
+          <p class="muted-note" style="color:var(--text-muted);margin-top:4px;">
+            Catalogue synchronisé depuis Anime-Sama — cliquez sur une œuvre pour choisir la saison, la langue (VF/VOSTFR) ou les scans.
+          </p>
+        </div>
+        <select id="anime-kind-select">
+          <option value="">Tout (Animes & Mangas)</option>
+          <option value="Anime">Animes uniquement</option>
+          <option value="Manga">Mangas & Webtoons</option>
+        </select>
+      </div>
+      <div class="movies-grid" id="animes-grid"></div>
+    </section>
+
     <!-- Series Placeholder Section -->
     <section class="series-placeholder hidden" id="series-section">
       <div class="series-card">
@@ -191,6 +210,8 @@
         <a class="btn-small hidden" id="player-external-link" target="_blank" rel="noopener">Source ↗</a>
       </div>
     </div>
+
+    <div class="player-switcher hidden" id="player-switcher"></div>
 
     <div class="player-stage" id="player-stage">
       <div class="player-backdrop-img" id="player-backdrop-img"></div>

@@ -5,6 +5,8 @@ const state = {
   staticMode: location.hostname.endsWith("github.io") || location.protocol === "file:",
   allMovies: [],
   movies: [],
+  animes: [],
+  animeKindFilter: "",
   trending: [],
   newToday: [],
   categories: [],
@@ -234,9 +236,22 @@ function renderCurrentView() {
   const filterBar = $("#filter-bar");
   const rows = $("#rows-container");
   const seriesSec = $("#series-section");
+  const animesSec = $("#animes-section");
 
   rows.innerHTML = "";
   rows.classList.remove("with-top-pad");
+
+  if (state.tab === "animes") {
+    hero.classList.add("hidden");
+    filterBar.classList.add("hidden");
+    rows.classList.add("hidden");
+    seriesSec.classList.add("hidden");
+    animesSec.classList.remove("hidden");
+    renderAnimes();
+    return;
+  }
+
+  animesSec.classList.add("hidden");
 
   if (state.tab === "series") {
     hero.classList.add("hidden");
@@ -396,6 +411,65 @@ function renderCurrentView() {
     });
 }
 
+async function loadAnimes() {
+  try {
+    const data = await apiJson("./data/animes.json");
+    state.animes = data.items || [];
+    $("#animes-count-badge").textContent = state.animes.length;
+    if (state.tab === "animes") renderAnimes();
+  } catch {
+    state.animes = [];
+  }
+}
+
+function renderAnimes() {
+  const grid = $("#animes-grid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  let list = [...state.animes];
+  if (state.searchQuery) {
+    const q = state.searchQuery.toLowerCase();
+    list = list.filter((a) => (a.title || "").toLowerCase().includes(q));
+  }
+  if (state.animeKindFilter) {
+    list = list.filter((a) => (a.kind || "").includes(state.animeKindFilter));
+  }
+  $("#animes-count-badge").textContent = list.length;
+
+  list.slice(0, 120).forEach((a) => {
+    const card = document.createElement("a");
+    card.className = "movie-card";
+    card.href = a.url;
+    card.target = "_blank";
+    card.rel = "noopener";
+    card.style.textDecoration = "none";
+    card.style.color = "#fff";
+    card.innerHTML = `
+      <img src="${a.poster_url || ""}" alt="${a.title}" loading="lazy" decoding="async" />
+      <div class="movie-card-overlay">
+        <div class="movie-card-meta">${a.kind}${(a.langs || []).length ? " · " + a.langs.join("/") : ""}</div>
+        <div class="movie-card-title">${a.title}</div>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+function setActivePlayerUrl(url, activeIdx = 0) {
+  const iframe = $("#player-iframe");
+  const loading = $("#player-loading");
+  const extLink = $("#player-external-link");
+  loading.classList.remove("hidden");
+  iframe.src = url;
+  iframe.onload = () => loading.classList.add("hidden");
+  setTimeout(() => loading.classList.add("hidden"), 2500);
+  extLink.href = url;
+  extLink.classList.remove("hidden");
+  $("#player-iphone-btn").href = url;
+  $("#player-iphone-btn").classList.remove("hidden");
+  $$(".player-switch-btn").forEach((b, i) => b.classList.toggle("active", i === activeIdx));
+}
+
 async function openPlayer(movieId) {
   const modal = $("#player-modal");
   const iframe = $("#player-iframe");
@@ -437,15 +511,24 @@ async function openPlayer(movieId) {
     $("#player-backdrop-img").style.backgroundImage = `url('${m.backdrop_url || m.poster_url || ""}')`;
     $("#player-fav-btn").textContent = isFav(m.id) ? "✓ Dans Ma Liste" : "+ Ma Liste";
 
-    if (m.iframe_url) {
-      iframe.src = m.iframe_url;
-      iframe.onload = () => loading.classList.add("hidden");
-      setTimeout(() => loading.classList.add("hidden"), 2500);
-      extLink.href = m.iframe_url;
-      extLink.classList.remove("hidden");
-      $("#player-iphone-btn").href = m.iframe_url;
-      $("#player-iphone-btn").classList.remove("hidden");
+    const players = (m.players && m.players.length)
+      ? m.players
+      : (m.iframe_url ? [{ name: "Lecteur 1", url: m.iframe_url }] : []);
+    const switcher = $("#player-switcher");
+    switcher.innerHTML = "";
+
+    if (players.length) {
+      switcher.classList.remove("hidden");
+      players.forEach((p, idx) => {
+        const btn = document.createElement("button");
+        btn.className = `player-switch-btn ${idx === 0 ? "active" : ""}`;
+        btn.textContent = p.name || `Lecteur ${idx + 1}`;
+        btn.addEventListener("click", () => setActivePlayerUrl(p.url, idx));
+        switcher.appendChild(btn);
+      });
+      setActivePlayerUrl(players[0].url, 0);
     } else {
+      switcher.classList.add("hidden");
       loading.classList.add("hidden");
       unavailable.classList.remove("hidden");
       extLink.classList.add("hidden");
@@ -662,6 +745,11 @@ function bindEvents() {
     loadCatalog();
   });
 
+  $("#anime-kind-select").addEventListener("change", (e) => {
+    state.animeKindFilter = e.target.value;
+    renderAnimes();
+  });
+
   $("#lock-app-btn").addEventListener("click", () => {
     localStorage.removeItem("streamflix_unlocked");
     $("#lock-code-input").value = "";
@@ -850,7 +938,7 @@ async function init() {
   setupLockScreen();
   bindEvents();
   await loadCatalog();
-  await Promise.all([loadNotifications(), loadSettingsAndStatus()]);
+  await Promise.all([loadAnimes(), loadNotifications(), loadSettingsAndStatus()]);
 
   const filmParam = new URLSearchParams(location.search).get("film");
   if (filmParam) {
