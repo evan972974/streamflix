@@ -1,0 +1,16 @@
+{
+  "name": "StreamFlix",
+  "short_name": "StreamFlix",
+  "description": "Interface de streaming personnelle avec mise à jour automatique",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#141414",
+  "theme_color": "#141414",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

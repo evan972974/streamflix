@@ -1,0 +1,695 @@
+const state = {
+  tab: "home",
+  staticMode: false,
+  allMovies: [],
+  movies: [],
+  trending: [],
+  categories: [],
+  statusData: null,
+  favorites: JSON.parse(localStorage.getItem("streamflix_favs") || "[]"),
+  readNotifs: JSON.parse(localStorage.getItem("streamflix_read_notifs") || "[]"),
+  currentHero: null,
+  currentPlayerMovie: null,
+  searchQuery: "",
+  selectedCategory: "",
+  lastUnreadCount: 0,
+};
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+function showToast(msg, duration = 3500) {
+  const toast = $("#toast");
+  toast.textContent = msg;
+  toast.classList.remove("hidden");
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => toast.classList.add("hidden"), duration);
+}
+
+function isFav(id) {
+  return state.favorites.includes(String(id));
+}
+
+function toggleFav(id) {
+  const sid = String(id);
+  if (isFav(sid)) {
+    state.favorites = state.favorites.filter((x) => x !== sid);
+  } else {
+    state.favorites.push(sid);
+  }
+  localStorage.setItem("streamflix_favs", JSON.stringify(state.favorites));
+  renderCurrentView();
+  if (state.currentHero && String(state.currentHero.id) === sid) {
+    $("#hero-list-btn").textContent = isFav(sid) ? "✓ Dans Ma Liste" : "+ Ma Liste";
+  }
+  if (state.currentPlayerMovie && String(state.currentPlayerMovie.id) === sid) {
+    $("#player-fav-btn").textContent = isFav(sid) ? "✓ Dans Ma Liste" : "+ Ma Liste";
+  }
+}
+
+function formatDate(iso) {
+  if (!iso) return "Jamais";
+  try {
+    return new Date(iso).toLocaleString("fr-FR");
+  } catch {
+    return iso;
+  }
+}
+
+async function apiJson(url, opts = {}) {
+  const res = await fetch(url, {
+    headers: { "Content-Type": "application/json" },
+    ...opts,
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+function filterLocalMovies() {
+  let list = [...state.allMovies];
+  if (state.searchQuery) {
+    const q = state.searchQuery.toLowerCase();
+    list = list.filter(
+      (m) =>
+        (m.title || "").toLowerCase().includes(q) ||
+        (m.synopsis || "").toLowerCase().includes(q) ||
+        (m.category || "").toLowerCase().includes(q)
+    );
+  }
+  if (state.selectedCategory && state.tab === "movies") {
+    list = list.filter((m) => m.category === state.selectedCategory);
+  }
+  state.movies = list;
+  state.trending = list.filter((m) => m.is_trending);
+}
+
+async function loadCatalog() {
+  if (!state.staticMode) {
+    try {
+      const params = new URLSearchParams();
+      if (state.searchQuery) params.set("search", state.searchQuery);
+      if (state.selectedCategory && state.tab === "movies") {
+        params.set("category", state.selectedCategory);
+      }
+      const data = await apiJson(`/api/catalog?${params.toString()}`);
+      state.movies = data.movies || [];
+      if (!state.searchQuery && !state.selectedCategory) {
+        state.allMovies = state.movies;
+      }
+      state.trending = data.trending || [];
+      state.categories = data.categories || [];
+    } catch {
+      state.staticMode = true;
+    }
+  }
+
+  if (state.staticMode) {
+    if (!state.allMovies.length) {
+      const data = await apiJson("./data/catalog.json");
+      state.allMovies = data.movies || [];
+      state.categories = data.categories || [];
+    }
+    filterLocalMovies();
+  }
+
+  const select = $("#category-select");
+  const currentVal = select.value;
+  select.innerHTML = `<option value="">Tous les genres</option>`;
+  state.categories.forEach((cat) => {
+    const opt = document.createElement("option");
+    opt.value = cat;
+    opt.textContent = cat;
+    select.appendChild(opt);
+  });
+  select.value = currentVal;
+
+  updateHero();
+  renderCurrentView();
+}
+
+function updateHero() {
+  const pool = state.trending.length ? state.trending : state.movies;
+  if (!pool.length) return;
+  if (!state.currentHero || !pool.some((m) => m.id === state.currentHero.id)) {
+    state.currentHero = pool[0];
+  }
+  const m = state.currentHero;
+  $("#hero-backdrop").style.backgroundImage = `url('${m.backdrop_url || m.poster_url}')`;
+  $("#hero-title").textContent = m.title;
+  $("#hero-meta").textContent = [m.year, m.category].filter(Boolean).join(" • ");
+  $("#hero-synopsis").textContent =
+    m.synopsis || "Cliquez sur Lecture pour lancer la vidéo dans le lecteur intégré.";
+  $("#hero-list-btn").textContent = isFav(m.id) ? "✓ Dans Ma Liste" : "+ Ma Liste";
+}
+
+function surpriseMe() {
+  const source = state.allMovies.length ? state.allMovies : state.movies;
+  if (!source.length) {
+    showToast("Catalogue en cours de chargement...");
+    return;
+  }
+  let candidates = source.filter((m) => m.iframe_url);
+  if (!candidates.length) candidates = source;
+  if (state.currentPlayerMovie && candidates.length > 1) {
+    candidates = candidates.filter((m) => String(m.id) !== String(state.currentPlayerMovie.id));
+  }
+  const pick = candidates[Math.floor(Math.random() * candidates.length)];
+  showToast(`🎲 Surprenez-moi : ${pick.title}`);
+  openPlayer(pick.id);
+}
+
+function createMovieCard(m) {
+  const card = document.createElement("div");
+  card.className = "movie-card";
+  card.innerHTML = `
+    <img src="${m.poster_url || ""}" alt="${m.title}" loading="lazy" />
+    <button class="card-fav-btn ${isFav(m.id) ? "active" : ""}" title="Ajouter à Ma Liste">
+      ${isFav(m.id) ? "✓" : "+"}
+    </button>
+    <div class="movie-card-overlay">
+      <div class="movie-card-meta">${[m.year, m.category].filter(Boolean).join(" · ")}</div>
+      <div class="movie-card-title">${m.title}</div>
+    </div>
+  `;
+  card.querySelector(".card-fav-btn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleFav(m.id);
+  });
+  card.addEventListener("click", () => openPlayer(m.id));
+  return card;
+}
+
+function renderRow(title, items) {
+  if (!items.length) return null;
+  const row = document.createElement("div");
+  row.className = "category-row";
+  row.innerHTML = `
+    <h3 class="row-title">${title}</h3>
+    <div class="row-carousel">
+      <div class="row-track"></div>
+    </div>
+  `;
+  const track = row.querySelector(".row-track");
+  items.forEach((m) => track.appendChild(createMovieCard(m)));
+  return row;
+}
+
+function renderCurrentView() {
+  const hero = $("#hero-section");
+  const filterBar = $("#filter-bar");
+  const rows = $("#rows-container");
+  const seriesSec = $("#series-section");
+
+  rows.innerHTML = "";
+  rows.classList.remove("with-top-pad");
+
+  if (state.tab === "series") {
+    hero.classList.add("hidden");
+    filterBar.classList.add("hidden");
+    rows.classList.add("hidden");
+    seriesSec.classList.remove("hidden");
+    return;
+  }
+
+  seriesSec.classList.add("hidden");
+  rows.classList.remove("hidden");
+
+  if (state.searchQuery) {
+    hero.classList.add("hidden");
+    filterBar.classList.add("hidden");
+    rows.classList.add("with-top-pad");
+    const heading = document.createElement("h2");
+    heading.textContent = `Résultats pour "${state.searchQuery}" (${state.movies.length})`;
+    rows.appendChild(heading);
+    const grid = document.createElement("div");
+    grid.className = "movies-grid";
+    state.movies.forEach((m) => grid.appendChild(createMovieCard(m)));
+    rows.appendChild(grid);
+    return;
+  }
+
+  if (state.tab === "mylist") {
+    hero.classList.add("hidden");
+    filterBar.classList.add("hidden");
+    rows.classList.add("with-top-pad");
+    const source = state.allMovies.length ? state.allMovies : state.movies;
+    const favMovies = source.filter((m) => isFav(m.id));
+    const heading = document.createElement("h2");
+    heading.textContent = `Ma Liste (${favMovies.length})`;
+    rows.appendChild(heading);
+    if (!favMovies.length) {
+      const empty = document.createElement("p");
+      empty.style.color = "#b3b3b3";
+      empty.style.marginTop = "16px";
+      empty.textContent = "Ajoutez des films avec le bouton + pour les retrouver ici.";
+      rows.appendChild(empty);
+      return;
+    }
+    const grid = document.createElement("div");
+    grid.className = "movies-grid";
+    favMovies.forEach((m) => grid.appendChild(createMovieCard(m)));
+    rows.appendChild(grid);
+    return;
+  }
+
+  if (state.tab === "movies") {
+    hero.classList.add("hidden");
+    filterBar.classList.remove("hidden");
+    const grid = document.createElement("div");
+    grid.className = "movies-grid";
+    state.movies.forEach((m) => grid.appendChild(createMovieCard(m)));
+    rows.appendChild(grid);
+    return;
+  }
+
+  hero.classList.remove("hidden");
+  filterBar.classList.add("hidden");
+
+  if (!state.movies.length) {
+    const empty = document.createElement("p");
+    empty.style.color = "#b3b3b3";
+    empty.style.paddingTop = "40px";
+    empty.textContent = "Synchronisation du catalogue en cours... Actualisez dans quelques secondes.";
+    rows.appendChild(empty);
+    return;
+  }
+
+  const trendRow = renderRow("Tendances actuelles", state.trending.slice(0, 18));
+  if (trendRow) rows.appendChild(trendRow);
+
+  const byCat = {};
+  state.movies.forEach((m) => {
+    const cat = m.category || "Autres";
+    if (!byCat[cat]) byCat[cat] = [];
+    byCat[cat].push(m);
+  });
+
+  Object.entries(byCat)
+    .sort((a, b) => b[1].length - a[1].length)
+    .forEach(([cat, items]) => {
+      const r = renderRow(cat, items.slice(0, 20));
+      if (r) rows.appendChild(r);
+    });
+}
+
+async function openPlayer(movieId) {
+  const modal = $("#player-modal");
+  const iframe = $("#player-iframe");
+  const loading = $("#player-loading");
+  const unavailable = $("#player-unavailable");
+  const extLink = $("#player-external-link");
+
+  modal.classList.remove("hidden");
+  modal.scrollTop = 0;
+  document.body.style.overflow = "hidden";
+  iframe.src = "about:blank";
+  loading.classList.remove("hidden");
+  unavailable.classList.add("hidden");
+
+  try {
+    let m;
+    let similar = [];
+    if (state.staticMode) {
+      const source = state.allMovies.length ? state.allMovies : state.movies;
+      m = source.find((x) => String(x.id) === String(movieId));
+      if (!m) throw new Error("Not found");
+      similar = source.filter((x) => x.category === m.category && x.id !== m.id).slice(0, 12);
+    } else {
+      const data = await apiJson(`/api/movies/${movieId}`);
+      m = data.movie;
+      similar = data.similar || [];
+    }
+
+    state.currentPlayerMovie = m;
+    $("#player-title").textContent = m.title;
+    $("#player-meta").textContent = [m.year, m.category].filter(Boolean).join(" • ");
+    $("#player-synopsis").textContent = m.synopsis || "Aucun synopsis disponible.";
+    $("#player-fav-btn").textContent = isFav(m.id) ? "✓ Dans Ma Liste" : "+ Ma Liste";
+
+    if (m.iframe_url) {
+      iframe.src = m.iframe_url;
+      iframe.onload = () => loading.classList.add("hidden");
+      setTimeout(() => loading.classList.add("hidden"), 2500);
+      extLink.href = m.iframe_url;
+      extLink.classList.remove("hidden");
+    } else {
+      loading.classList.add("hidden");
+      unavailable.classList.remove("hidden");
+      extLink.classList.add("hidden");
+    }
+
+    const simGrid = $("#similar-grid");
+    simGrid.innerHTML = "";
+    similar.forEach((s) => simGrid.appendChild(createMovieCard(s)));
+  } catch {
+    loading.classList.add("hidden");
+    unavailable.classList.remove("hidden");
+    showToast("Erreur lors du chargement de la vidéo.");
+  }
+}
+
+function closePlayer() {
+  $("#player-modal").classList.add("hidden");
+  $("#player-iframe").src = "about:blank";
+  document.body.style.overflow = "";
+}
+
+async function fetchStatusFile() {
+  if (!state.statusData) {
+    state.statusData = await apiJson("./data/status.json");
+  }
+  return state.statusData;
+}
+
+async function loadNotifications() {
+  let notifications = [];
+  let unread = 0;
+
+  if (state.staticMode) {
+    try {
+      const st = await fetchStatusFile();
+      notifications = (st.notifications || []).map((n) => ({
+        ...n,
+        is_read: n.is_read || state.readNotifs.includes(n.id),
+      }));
+      unread = notifications.filter((n) => !n.is_read).length;
+    } catch {
+      notifications = [];
+    }
+  } else {
+    const data = await apiJson("/api/notifications");
+    notifications = data.notifications || [];
+    unread = data.unread || 0;
+  }
+
+  const badge = $("#notif-badge");
+  const list = $("#notif-list");
+
+  if (unread > 0) {
+    badge.textContent = unread;
+    badge.classList.remove("hidden");
+    const latest = notifications[0];
+    if (latest && (latest.type === "link_changed" || latest.type === "domain_error")) {
+      $("#alert-banner-text").textContent = `${latest.title} — ${latest.message}`;
+      $("#alert-banner").classList.remove("hidden");
+    }
+    if (
+      unread > state.lastUnreadCount &&
+      "Notification" in window &&
+      Notification.permission === "granted" &&
+      latest
+    ) {
+      new Notification(latest.title, { body: latest.message });
+    }
+  } else {
+    badge.classList.add("hidden");
+  }
+  state.lastUnreadCount = unread;
+
+  list.innerHTML = "";
+  if (!notifications.length) {
+    list.innerHTML = `<div class="notif-item"><div class="notif-item-msg">Aucune notification pour le moment.</div></div>`;
+    return;
+  }
+
+  notifications.forEach((n) => {
+    const item = document.createElement("div");
+    item.className = `notif-item ${n.is_read ? "" : "unread"}`;
+    item.innerHTML = `
+      <div class="notif-item-title">
+        <span>${n.title}</span>
+        <small style="color:#888">${formatDate(n.created_at)}</small>
+      </div>
+      <div class="notif-item-msg">${n.message}</div>
+    `;
+    item.addEventListener("click", async () => {
+      if (state.staticMode) {
+        if (!state.readNotifs.includes(n.id)) state.readNotifs.push(n.id);
+        localStorage.setItem("streamflix_read_notifs", JSON.stringify(state.readNotifs));
+      } else {
+        await apiJson("/api/notifications/read", {
+          method: "POST",
+          body: JSON.stringify({ id: n.id }),
+        });
+      }
+      loadNotifications();
+      if (n.type === "link_changed" || n.type === "domain_error") {
+        openSettingsModal();
+      }
+    });
+    list.appendChild(item);
+  });
+}
+
+async function loadSettingsAndStatus() {
+  let s;
+  let sync = { running: false };
+
+  if (state.staticMode) {
+    s = await fetchStatusFile();
+    $("#static-mode-banner").classList.remove("hidden");
+    $("#local-sync-actions").classList.add("hidden");
+    $("#save-settings-btn").classList.add("hidden");
+  } else {
+    const data = await apiJson("/api/settings");
+    s = data.settings;
+    sync = data.sync_state;
+  }
+
+  const pill = $("#link-status-pill");
+  pill.classList.toggle("error", s.last_status === "error" || s.last_status === "token_not_found");
+  $("#status-token-text").textContent = s.current_token ? `/${s.current_token}` : "hors ligne";
+
+  $("#cfg-active-url").textContent = `${s.source_base_url}/${s.current_token}/home/farwov`;
+  $("#cfg-last-check").textContent = formatDate(s.last_checked_at);
+  $("#cfg-last-sync").textContent = formatDate(s.last_sync_at);
+
+  $("#input-base-url").value = s.source_base_url || "";
+  $("#input-token").value = s.current_token || "";
+  $("#input-series-url").value = s.series_source_url || "";
+  $("#input-webhook").value = s.webhook_url || "";
+  $("#input-interval").value = s.check_interval_hours || "24";
+
+  if (s.series_source_url) {
+    $("#quick-series-url").value = s.series_source_url;
+    $("#series-status-note").textContent = `Source Séries configurée : ${s.series_source_url}`;
+  } else {
+    $("#series-status-note").textContent = "Aucune source séries configurée pour l'instant.";
+  }
+
+  const prog = $("#sync-progress");
+  if (sync.running) {
+    prog.classList.remove("hidden");
+    prog.textContent = `Synchronisation (${sync.stage}) : ${sync.processed}/${sync.total || "?"}...`;
+  } else {
+    prog.classList.add("hidden");
+  }
+}
+
+function openSettingsModal() {
+  loadSettingsAndStatus();
+  $("#settings-modal").classList.remove("hidden");
+}
+
+function closeSettingsModal() {
+  $("#settings-modal").classList.add("hidden");
+}
+
+function setActiveTab(tab) {
+  state.tab = tab;
+  $$(".nav-link").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  $$(".mobile-nav-btn[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  renderCurrentView();
+}
+
+function bindEvents() {
+  window.addEventListener("scroll", () => {
+    $("#navbar").classList.toggle("scrolled", window.scrollY > 20);
+  });
+
+  $$(".nav-link, .mobile-nav-btn[data-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => setActiveTab(btn.dataset.tab));
+  });
+
+  $("#logo-btn").addEventListener("click", (e) => {
+    e.preventDefault();
+    state.searchQuery = "";
+    $("#search-input").value = "";
+    setActiveTab("home");
+    loadCatalog();
+  });
+
+  $("#nav-surprise-btn").addEventListener("click", surpriseMe);
+  $("#hero-surprise-btn").addEventListener("click", surpriseMe);
+  $("#mobile-surprise-btn").addEventListener("click", surpriseMe);
+  $("#player-surprise-btn").addEventListener("click", surpriseMe);
+
+  let searchTimer;
+  $("#search-input").addEventListener("input", (e) => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      state.searchQuery = e.target.value.trim();
+      loadCatalog();
+    }, 250);
+  });
+
+  $("#category-select").addEventListener("change", (e) => {
+    state.selectedCategory = e.target.value;
+    loadCatalog();
+  });
+
+  $("#hero-play-btn").addEventListener("click", () => {
+    if (state.currentHero) openPlayer(state.currentHero.id);
+  });
+
+  $("#hero-list-btn").addEventListener("click", () => {
+    if (state.currentHero) toggleFav(state.currentHero.id);
+  });
+
+  $("#player-close-btn").addEventListener("click", closePlayer);
+  $("#player-fav-btn").addEventListener("click", () => {
+    if (state.currentPlayerMovie) toggleFav(state.currentPlayerMovie.id);
+  });
+
+  $("#player-fullscreen-btn").addEventListener("click", () => {
+    const stage = $("#player-stage");
+    if (document.fullscreenElement) {
+      document.exitFullscreen();
+    } else if (stage.requestFullscreen) {
+      stage.requestFullscreen();
+    }
+  });
+
+  $("#notif-btn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    $("#notif-dropdown").classList.toggle("hidden");
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".notif-wrapper")) {
+      $("#notif-dropdown").classList.add("hidden");
+    }
+  });
+
+  $("#mark-all-read-btn").addEventListener("click", async () => {
+    if (state.staticMode) {
+      const st = await fetchStatusFile();
+      state.readNotifs = (st.notifications || []).map((n) => n.id);
+      localStorage.setItem("streamflix_read_notifs", JSON.stringify(state.readNotifs));
+    } else {
+      await apiJson("/api/notifications/read", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+    }
+    $("#alert-banner").classList.add("hidden");
+    loadNotifications();
+  });
+
+  $("#alert-verify-btn").addEventListener("click", openSettingsModal);
+  $("#alert-close-btn").addEventListener("click", () => $("#alert-banner").classList.add("hidden"));
+
+  $("#settings-btn").addEventListener("click", openSettingsModal);
+  $("#link-status-pill").addEventListener("click", openSettingsModal);
+  $("#settings-close-btn").addEventListener("click", closeSettingsModal);
+
+  $("#check-link-btn").addEventListener("click", async () => {
+    showToast("Vérification du lien en cours...");
+    const res = await apiJson("/api/sync/check-link", { method: "POST" });
+    await loadSettingsAndStatus();
+    await loadNotifications();
+    if (res.ok) {
+      showToast(res.changed ? `Nouveau jeton détecté : ${res.token}` : `Lien valide (/${res.token})`);
+    } else {
+      showToast(`Erreur : ${res.error}`);
+    }
+  });
+
+  $("#sync-now-btn").addEventListener("click", async () => {
+    const res = await apiJson("/api/sync/run", { method: "POST" });
+    showToast(res.message || "Synchronisation lancée.");
+    const poll = setInterval(async () => {
+      const status = await apiJson("/api/sync/status");
+      await loadSettingsAndStatus();
+      if (!status.sync_state.running) {
+        clearInterval(poll);
+        await loadCatalog();
+        await loadNotifications();
+        showToast("Catalogue mis à jour !");
+      }
+    }, 2000);
+  });
+
+  $("#settings-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (state.staticMode) return;
+    await apiJson("/api/settings", {
+      method: "POST",
+      body: JSON.stringify({
+        source_base_url: $("#input-base-url").value,
+        current_token: $("#input-token").value,
+        series_source_url: $("#input-series-url").value,
+        webhook_url: $("#input-webhook").value,
+        check_interval_hours: $("#input-interval").value,
+      }),
+    });
+    await loadSettingsAndStatus();
+    showToast("Paramètres enregistrés !");
+    closeSettingsModal();
+  });
+
+  $("#quick-series-save").addEventListener("click", async () => {
+    const url = $("#quick-series-url").value.trim();
+    if (state.staticMode) {
+      showToast("Sur GitHub Pages, ajoutez ce lien dans config.json sur votre dépôt GitHub.");
+      return;
+    }
+    await apiJson("/api/settings", {
+      method: "POST",
+      body: JSON.stringify({ series_source_url: url }),
+    });
+    await loadSettingsAndStatus();
+    showToast("Lien Séries enregistré !");
+  });
+
+  $("#test-webhook-btn").addEventListener("click", async () => {
+    if (state.staticMode) {
+      showToast("Ajoutez votre WEBHOOK_URL dans GitHub > Settings > Secrets > Actions.");
+      return;
+    }
+    await apiJson("/api/settings", {
+      method: "POST",
+      body: JSON.stringify({ webhook_url: $("#input-webhook").value }),
+    });
+    const res = await apiJson("/api/notifications/test-webhook", { method: "POST" });
+    showToast(res.message);
+  });
+
+  $("#enable-browser-notif-btn").addEventListener("click", async () => {
+    if (!("Notification" in window)) {
+      showToast("Notifications bureau non supportées sur ce navigateur.");
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    showToast(perm === "granted" ? "Notifications navigateur activées !" : "Permission refusée.");
+  });
+}
+
+async function init() {
+  bindEvents();
+  await loadCatalog();
+  await Promise.all([loadNotifications(), loadSettingsAndStatus()]);
+
+  if (!state.staticMode) {
+    setInterval(async () => {
+      await loadNotifications();
+      const status = await apiJson("/api/sync/status");
+      if (status.sync_state.running || state.movies.length === 0) {
+        await loadCatalog();
+        await loadSettingsAndStatus();
+      }
+    }, 15000);
+  }
+}
+
+init();
