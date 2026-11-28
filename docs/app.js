@@ -14,6 +14,7 @@ const state = {
   statusData: null,
   favorites: JSON.parse(localStorage.getItem("streamflix_favs") || "[]"),
   history: JSON.parse(localStorage.getItem("streamflix_history") || "[]"),
+  customSources: JSON.parse(localStorage.getItem("streamflix_sources") || "[]"),
   readNotifs: JSON.parse(localStorage.getItem("streamflix_read_notifs") || "[]"),
   currentHero: null,
   currentPlayerMovie: null,
@@ -683,8 +684,47 @@ async function loadSettingsAndStatus() {
   }
 }
 
+function renderCustomSources() {
+  const list = $("#custom-sources-list");
+  if (!list) return;
+  list.innerHTML = "";
+  if (!state.customSources.length) {
+    list.innerHTML = `<div style="color:var(--text-muted);font-size:0.82rem;">Aucun site personnalisé ajouté.</div>`;
+    return;
+  }
+  state.customSources.forEach((src, idx) => {
+    const row = document.createElement("div");
+    row.className = "custom-source-item";
+    row.innerHTML = `
+      <div>
+        <strong>${src.name}</strong> <span class="badge-soon">${src.type}</span><br/>
+        <a href="${src.url}" target="_blank" rel="noopener">${src.url}</a>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="btn-small cs-edit-btn">Modifier</button>
+        <button type="button" class="btn-small cs-del-btn">✕</button>
+      </div>
+    `;
+    row.querySelector(".cs-edit-btn").addEventListener("click", () => {
+      const nextUrl = prompt(`Nouvelle adresse pour ${src.name} :`, src.url);
+      if (!nextUrl) return;
+      state.customSources[idx].url = nextUrl.trim();
+      localStorage.setItem("streamflix_sources", JSON.stringify(state.customSources));
+      renderCustomSources();
+      showToast("Lien mis à jour !");
+    });
+    row.querySelector(".cs-del-btn").addEventListener("click", () => {
+      state.customSources.splice(idx, 1);
+      localStorage.setItem("streamflix_sources", JSON.stringify(state.customSources));
+      renderCustomSources();
+    });
+    list.appendChild(row);
+  });
+}
+
 function openSettingsModal() {
   loadSettingsAndStatus();
+  renderCustomSources();
   $("#settings-modal").classList.remove("hidden");
 }
 
@@ -821,6 +861,22 @@ function bindEvents() {
   $("#settings-btn").addEventListener("click", openSettingsModal);
   $("#link-status-pill").addEventListener("click", openSettingsModal);
   $("#settings-close-btn").addEventListener("click", closeSettingsModal);
+
+  $("#cs-add-btn").addEventListener("click", () => {
+    const name = $("#cs-name").value.trim();
+    const url = $("#cs-url").value.trim();
+    const type = $("#cs-type").value;
+    if (!name || !url) {
+      showToast("Entrez un nom et une adresse URL.");
+      return;
+    }
+    state.customSources.push({ name, url, type });
+    localStorage.setItem("streamflix_sources", JSON.stringify(state.customSources));
+    $("#cs-name").value = "";
+    $("#cs-url").value = "";
+    renderCustomSources();
+    showToast("Site ajouté !");
+  });
 
   $("#check-link-btn").addEventListener("click", async () => {
     showToast("Vérification du lien en cours...");

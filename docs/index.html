@@ -309,6 +309,25 @@
             <button type="submit" class="btn-play" id="save-settings-btn">Enregistrer</button>
           </div>
         </form>
+
+        <div class="custom-sources-box">
+          <h3>Mes sites & liens personnalisés</h3>
+          <p class="muted-note" style="color:var(--text-muted);margin-bottom:10px;">
+            Ajoutez ou mettez à jour vos liens favoris ici (mémorisés sur cet appareil). Pour intégrer le catalogue automatique d'un nouveau site dans l'app, donnez-moi son lien.
+          </p>
+          <div class="custom-source-form">
+            <input type="text" id="cs-name" placeholder="Nom (ex: Mon site Séries)" />
+            <input type="url" id="cs-url" placeholder="https://..." />
+            <select id="cs-type">
+              <option value="Films">Films</option>
+              <option value="Séries">Séries</option>
+              <option value="Animes">Animes</option>
+              <option value="Mangas">Mangas</option>
+            </select>
+            <button type="button" class="btn-play" id="cs-add-btn">Ajouter</button>
+          </div>
+          <div class="custom-sources-list" id="custom-sources-list"></div>
+        </div>
       </div>
     </div>
   </div>
