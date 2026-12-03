@@ -3,19 +3,19 @@
   "current_token": "b9e6036",
   "series_source_url": "",
   "anime_source_url": "https://anime-sama.to",
-  "last_checked_at": "2026-12-02T07:57:32.879424+00:00",
-  "last_sync_at": "2026-12-02T07:58:24.637197+00:00",
+  "last_checked_at": "2026-12-03T08:00:44.758354+00:00",
+  "last_sync_at": "2026-12-03T08:01:58.678294+00:00",
   "last_status": "ok",
   "notifications": [
     {
       "id": 1,
       "type": "sync_done",
       "title": "Nouveautés du jour",
-      "message": "6 nouveau(x) film(s) ajouté(s) : Le Triangle d'or, Sister, Crawlers, Finnegan's Foursome, Confinement (+1 autres)",
+      "message": "2 nouveau(x) film(s) ajouté(s) : L'Homme à la Hotte, Un Noël sans fin",
       "old_value": "",
       "new_value": "",
       "is_read": 0,
-      "created_at": "2026-12-02T07:58:24.640055+00:00"
+      "created_at": "2026-12-03T08:01:58.681816+00:00"
     }
   ]
 }
