@@ -3,19 +3,8 @@
   "current_token": "b9e6036",
   "series_source_url": "",
   "anime_source_url": "https://anime-sama.to",
-  "last_checked_at": "2026-12-05T06:49:04.714868+00:00",
-  "last_sync_at": "2026-12-05T06:50:11.405984+00:00",
+  "last_checked_at": "2026-12-06T06:48:39.661963+00:00",
+  "last_sync_at": "2026-12-06T06:49:47.223737+00:00",
   "last_status": "ok",
-  "notifications": [
-    {
-      "id": 1,
-      "type": "sync_done",
-      "title": "Nouveautés du jour",
-      "message": "5 nouveau(x) film(s) ajouté(s) : Clayface, Les Douze Rendez-vous de Noël, Le Journal d’un dégonflé Noël : Sauve qui peut !, Splash City, Fraggle Rock : un cadeau pour les Fêtes",
-      "old_value": "",
-      "new_value": "",
-      "is_read": 0,
-      "created_at": "2026-12-05T06:50:11.408523+00:00"
-    }
-  ]
+  "notifications": []
 }
